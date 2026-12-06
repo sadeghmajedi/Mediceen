@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- mediceen: کپسول دورنگ با حرف «س» (Reem Kufi، مجوز SIL OFL 1.1) -->
+  <defs>
+    <clipPath id="cl"><rect x="0" y="0" width="512" height="1024"/></clipPath>
+    <clipPath id="cr"><rect x="512" y="0" width="512" height="1024"/></clipPath>
+    <path id="g" transform="scale(1,-1)" d="M216 -200Q155 -200 117.0 -178.0Q79 -156 59.0 -123.0Q39 -90 32.0 -56.5Q25 -23 25 0Q25 44 43.5 84.0Q62 124 91.0 155.5Q120 187 151 207Q153 188 149.0 171.0Q145 154 131 135Q142 130 149.5 115.5Q157 101 160.0 85.0Q163 69 160 57Q144 72 128.0 72.5Q112 73 98 64Q84 54 75.0 39.5Q66 25 66 -1Q66 -40 84.0 -72.0Q102 -104 132.0 -123.5Q162 -143 198 -143Q237 -143 260.5 -120.5Q284 -98 294.5 -56.5Q305 -15 305 40V309L445 340V140H505V309L645 340V140H705V309L845 340V23Q845 11 835.0 6.0Q825 1 815 1L805 0H445Q445 -56 419.0 -101.5Q393 -147 342.5 -173.5Q292 -200 216 -200Z"/>
+  </defs>
+  <rect width="1024" height="1024" rx="200" fill="#00A5CF"/>
+  <g transform="rotate(-30 512 512)">
+    <rect x="142" y="383" width="760" height="330" rx="165" fill="#004E64" opacity=".22"/>
+    <path d="M512 347H297A165 165 0 0 0 297 677H512Z" fill="#004E64"/>
+    <path d="M512 347H727A165 165 0 0 1 727 677H512Z" fill="#7AE582"/>
+    <rect x="250" y="376" width="150" height="22" rx="11" fill="#FFFFFF" opacity=".25"/>
+    <g clip-path="url(#cl)"><g transform="translate(325.1 541.4) scale(0.42)"><use href="#g" fill="#FFFFFF"/></g></g>
+    <g clip-path="url(#cr)"><g transform="translate(325.1 541.4) scale(0.42)"><use href="#g" fill="#004E64"/></g></g>
+  </g>
+</svg>

@@ -1,0 +1,85 @@
+const CACHE = 'mediceen-v1.0.0';
+const FILES = [
+  './',
+  './index.html',
+  './manifest.json',
+  './icon.svg',
+  './icon-192.png',
+  './apple-touch-icon.png',
+  './fonts/vazirmatn.woff2'
+];
+
+self.addEventListener('install', e => {
+  e.waitUntil(
+    // هر فایل جدا، تا نبودِ یک فایل کل نصب را خراب نکند
+    caches.open(CACHE).then(cache => Promise.all(FILES.map(f => cache.add(f).catch(() => null))))
+  );
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', e => {
+  e.waitUntil(
+    caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET') return;
+  const url = new URL(e.request.url);
+  // فقط فایل‌های خود اپ؛ درخواست‌های Worker همگام‌سازی و version.json هرگز کش نمی‌شوند
+  if (url.origin !== self.location.origin || url.pathname.endsWith('/version.json')) return;
+
+  // Network-first برای HTML تا آپدیت فوراً دیده شود؛ آفلاین از کش
+  if (e.request.mode === 'navigate' || e.request.destination === 'document') {
+    e.respondWith(
+      fetch(e.request)
+        .then(res => {
+          const copy = res.clone();
+          caches.open(CACHE).then(c => c.put('./index.html', copy));
+          return res;
+        })
+        .catch(() => caches.match('./index.html').then(r => r || caches.match('./')))
+    );
+    return;
+  }
+
+  // Cache-first برای بقیه (آیکون، فونت، manifest)
+  e.respondWith(
+    caches.match(e.request).then(cached => cached || fetch(e.request).then(res => {
+      if (res && res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
+      return res;
+    }))
+  );
+});
+
+/* ── یادآوری‌ها: Web Push از Cloudflare Worker ── */
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) { d = { title: 'mediceen', body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'mediceen', {
+    body: d.body || '',
+    tag: d.tag || undefined,
+    icon: './icon-192.png',
+    badge: './icon-192.png',
+    lang: 'fa', dir: 'rtl',
+    data: { url: d.url || './', occ: (d.url || '').indexOf('occ=') >= 0 ? decodeURIComponent(d.url.split('occ=')[1]) : null }
+  }));
+});
+
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const data = e.notification.data || {};
+  const target = new URL(data.url || './', self.registration.scope).href;
+  e.waitUntil((async () => {
+    const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of list) {
+      if (c.url.startsWith(self.registration.scope)) {
+        await c.focus();
+        if (data.occ) c.postMessage({ type: 'occ', occ: data.occ });
+        return;
+      }
+    }
+    await self.clients.openWindow(target);
+  })());
+});
