@@ -306,7 +306,7 @@
 <script>
 'use strict';
 /* ═══════════════ نسخه — با sw.js (CACHE) و version.json همگام نگه دار ═══════════════ */
-var CURRENT_VERSION = '1.0.0';
+var CURRENT_VERSION = '1.0.1';
 
 /* ═══════════════ ثابت‌ها ═══════════════ */
 var LS_DB = 'mediceen_db';     // {recs:{kind:{id:{data,updated_at,deleted}}}, outbox:{'kind|id':1}, seq}
@@ -1508,8 +1508,12 @@ function openPersonForm(id) {
 /* ═══════════════ همگام‌سازی ═══════════════ */
 var syncing = false, syncAgain = false, syncTimer = null;
 function apiUrl(path) { return String(CFG.url || '').trim().replace(/\/+$/, '') + path; }
+var API_TIMEOUT_MS = 20000;   /* v1.0.1: با اینترنت مختل، همگام‌سازی گیر نکند؛ تغییرها در صف می‌مانند و دفعهٔ بعد فرستاده می‌شوند */
 function api(path, body) {
+  var ctl = ('AbortController' in window) ? new AbortController() : null;
+  var tmr = ctl ? setTimeout(function () { ctl.abort(); }, API_TIMEOUT_MS) : null;
   return fetch(apiUrl(path), {
+    signal: ctl ? ctl.signal : undefined,
     method: body ? 'POST' : 'GET', cache: 'no-store',
     headers: body ? {'Content-Type': 'application/json', 'X-Family-Code': CFG.code} : {'X-Family-Code': CFG.code},
     body: body ? JSON.stringify(body) : undefined
@@ -1518,6 +1522,10 @@ function api(path, body) {
       if (!r.ok) throw new Error(j.message || ('HTTP ' + r.status));
       return j;
     });
+  }).then(function (j) { clearTimeout(tmr); return j; }, function (e) {
+    clearTimeout(tmr);
+    if (e && e.name === 'AbortError') throw new Error('Failed to fetch');   /* همان پیام «اتصال به Worker برقرار نشد» */
+    throw e;
   });
 }
 function setSync(s, msg) {

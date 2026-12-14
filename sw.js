@@ -1,4 +1,5 @@
-const CACHE = 'mediceen-v1.0.0';
+const CACHE = 'mediceen-v1.0.1';
+const NET_TIMEOUT_MS = 4000;   // v1.0.1: حداکثر انتظار برای شبکه پیش از نشان دادن نسخهٔ کش‌شده
 const FILES = [
   './',
   './index.html',
@@ -31,16 +32,24 @@ self.addEventListener('fetch', e => {
   if (url.origin !== self.location.origin || url.pathname.endsWith('/version.json')) return;
 
   // Network-first برای HTML تا آپدیت فوراً دیده شود؛ آفلاین از کش
+  // v1.0.1 — اینترنت مختل (درس PFM v1.38.2): اگر اینترنت وصل باشد ولی سایت جواب ندهد، قبلاً صفحه تا ابد سفید
+  // می‌ماند. حالا حداکثر NET_TIMEOUT_MS منتظر شبکه می‌مانیم و بعد نسخهٔ کش‌شده؛ شبکه در پس‌زمینه کش را به‌روز می‌کند.
   if (e.request.mode === 'navigate' || e.request.destination === 'document') {
-    e.respondWith(
-      fetch(e.request)
-        .then(res => {
-          const copy = res.clone();
-          caches.open(CACHE).then(c => c.put('./index.html', copy));
-          return res;
-        })
-        .catch(() => caches.match('./index.html').then(r => r || caches.match('./')))
-    );
+    const net = fetch(e.request).then(res => {
+      if (res && res.status === 200) { const copy = res.clone(); caches.open(CACHE).then(c => c.put('./index.html', copy)); }
+      return res;
+    });
+    const fromCache = () => caches.match('./index.html').then(r => r || caches.match('./'));
+    e.respondWith(new Promise(resolve => {
+      let settled = false;
+      net.then(r => { if (!settled) { settled = true; resolve(r); } },
+               () => fromCache().then(c => { if (!settled) { settled = true; resolve(c || Response.error()); } }));
+      setTimeout(() => {
+        if (settled) return;
+        fromCache().then(c => { if (c && !settled) { settled = true; resolve(c); } });
+      }, NET_TIMEOUT_MS);
+    }));
+    e.waitUntil(net.catch(() => {}));
     return;
   }
 
