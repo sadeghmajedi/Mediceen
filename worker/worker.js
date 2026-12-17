@@ -27,6 +27,7 @@ const SCHEMA = [
      persons TEXT, created_at INTEGER)`,
   `CREATE TABLE IF NOT EXISTS sent (occ TEXT PRIMARY KEY, at INTEGER)`,
   `CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)`,
+  `CREATE TABLE IF NOT EXISTS ind_cache (k TEXT PRIMARY KEY, v TEXT, at INTEGER)`,
 ];
 
 let schemaReady = false;
@@ -87,6 +88,7 @@ export default {
         await env.DB.prepare('DELETE FROM subs WHERE device = ?').bind(String(b.device || '')).run();
         return json(req, { ok: true });
       }
+      if (path === '/indication' && req.method === 'POST') return json(req, await handleIndication(env, await req.json()));
       if (path === '/test-push' && req.method === 'POST') {
         const b = await req.json();
         return json(req, await handleTestPush(env.DB, String(b.device || '')));
@@ -143,6 +145,97 @@ async function handleSync(db, body) {
       data: r.data ? JSON.parse(r.data) : null,
     })),
   };
+}
+
+/* ───────────── پیشنهاد «کاربرد» (v1.1.0) ─────────────
+ * منبع: برچسب‌های رسمی FDA آمریکا از openFDA (https://open.fda.gov/apis/drug/label/)،
+ * فیلد indications_and_usage (یا purpose برای برخی داروهای OTC).
+ * خلاصهٔ فارسی با Workers AI (binding با نام AI)؛ اگر binding نباشد فقط متن انگلیسی برمی‌گردد.
+ * نتیجه ۳۰ روز در جدول ind_cache نگه داشته می‌شود تا درخواست تکراری به openFDA و AI نرود.
+ */
+const FDA_URL = 'https://api.fda.gov/drug/label.json';
+const AI_MODELS = ['@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/meta/llama-3.1-8b-instruct'];
+
+function cleanLabel(s) {
+  const head = /^\s*(\d+(\.\d+)*\s*)?(INDICATIONS?(\s*(AND|&)\s*USAGE)?|USES?|PURPOSES?)\s*:?\s*/i;
+  return String(s || '').replace(/\s+/g, ' ').replace(head, '').replace(head, '').trim();   // «USES USES:» دوبار می‌آید
+}
+
+/* هر فیلد جدا جستجو می‌شود (اول نام ژنریک، بعد نام تجاری، بعد مادهٔ مؤثر)؛
+ * ترکیب OR در یک پرس‌وجو در آزمایش ۱۷ دسامبر ۲۰۲۶ نتیجهٔ بی‌ربط داد */
+async function fdaLookup(name, env) {
+  const q = name.replace(/["\\]/g, '').trim();
+  const term = encodeURIComponent('"' + q + '"');
+  const key = env.FDA_API_KEY ? '&api_key=' + encodeURIComponent(env.FDA_API_KEY) : '';
+  for (const field of ['openfda.generic_name', 'openfda.brand_name', 'openfda.substance_name']) {
+    const res = await fetch(`${FDA_URL}?search=${field}:${term}&limit=5${key}`, { headers: { 'User-Agent': 'mediceen-worker' } });
+    if (res.status === 404) continue;                // openFDA برای «نتیجه‌ای نیست» 404 می‌دهد
+    if (res.status === 429) throw new Error('سقف روزانهٔ openFDA پر شده؛ بعداً دوباره امتحان کنید');
+    if (!res.ok) throw new Error('openFDA پاسخ نداد (HTTP ' + res.status + ')');
+    const found = pickLabel(await res.json());
+    if (found) return found;
+  }
+  return null;
+}
+
+function pickLabel(j) {
+  for (const r of j.results || []) {
+    const text = cleanLabel((r.indications_and_usage || [])[0]) || cleanLabel((r.purpose || [])[0]);
+    if (!text || text.length < 30 || /homeopathic|condition listed above/i.test(text)) continue;   // برچسب‌های هومیوپاتی بی‌محتوا
+    const o = r.openfda || {};
+    const product = [(o.brand_name || [])[0], (o.generic_name || [])[0]].filter(Boolean)
+      .filter((v, i, a) => a.findIndex(x => x.toLowerCase() === v.toLowerCase()) === i).join(' / ');
+    const setId = r.set_id || (o.spl_set_id || [])[0];
+    return {
+      en: text.slice(0, 1500),
+      product,
+      link: setId ? 'https://dailymed.nlm.nih.gov/dailymed/lookup.cfm?setid=' + encodeURIComponent(setId) : '',
+    };
+  }
+  return null;
+}
+
+async function summarizeFa(env, en) {
+  if (!env.AI) return { fa: null, note: 'خلاصهٔ فارسی فعال نیست (Binding هوش مصنوعی با نام AI در Worker تعریف نشده)؛ متن اصلی پایین آمده است.' };
+  const messages = [
+    { role: 'system', content: 'You turn the "Indications and Usage" text of a drug label into plain Persian (Farsi). ' +
+      'Write ONE or TWO short Persian sentences (at most 35 words) saying what the drug is used for, using only facts stated in the text. ' +
+      'Do not add dosing, warnings, advice or anything not in the text. Output only the Persian sentences, nothing else.' },
+    { role: 'user', content: en.slice(0, 1200) },
+  ];
+  for (const model of AI_MODELS) {
+    try {
+      const out = await env.AI.run(model, { messages, max_tokens: 160, temperature: 0.2 });
+      const fa = String((out && out.response) || '').trim().replace(/^["«]|["»]$/g, '');
+      if (fa && /[\u0600-\u06FF]/.test(fa)) return { fa, model };
+    } catch (e) { /* مدل بعدی */ }
+  }
+  return { fa: null, note: 'خلاصهٔ فارسی ساخته نشد؛ متن اصلی پایین آمده است.' };
+}
+
+async function handleIndication(env, b) {
+  const names = (Array.isArray(b.names) ? b.names : []).map(String).map(s => s.trim())
+    .filter(s => /[a-z]{3,}/i.test(s) && s.length <= 80).slice(0, 4);
+  if (!names.length) return { found: false };
+  for (const name of names) {
+    const ck = name.toLowerCase();
+    const hit = await env.DB.prepare('SELECT v, at FROM ind_cache WHERE k = ?').bind(ck).first();
+    if (hit && Date.now() - hit.at < 30 * 864e5) {
+      const v = JSON.parse(hit.v);
+      if (v.found && (v.fa || !env.AI)) return { ...v, cached: true };
+      if (!v.found) continue;
+    }
+    const r = await fdaLookup(name, env);
+    if (!r) {
+      await env.DB.prepare('INSERT OR REPLACE INTO ind_cache (k, v, at) VALUES (?, ?, ?)').bind(ck, JSON.stringify({ found: false }), Date.now()).run();
+      continue;
+    }
+    const s = await summarizeFa(env, r.en);
+    const v = { found: true, query: name, en: r.en, product: r.product, link: r.link, fa: s.fa, note: s.note || '' };
+    if (s.fa) await env.DB.prepare('INSERT OR REPLACE INTO ind_cache (k, v, at) VALUES (?, ?, ?)').bind(ck, JSON.stringify(v), Date.now()).run();
+    return v;
+  }
+  return { found: false };
 }
 
 /* ───────────── Push subscriptions ───────────── */

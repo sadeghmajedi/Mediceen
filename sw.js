@@ -1,4 +1,4 @@
-const CACHE = 'mediceen-v1.0.1';
+const CACHE = 'mediceen-v1.1.0';
 const NET_TIMEOUT_MS = 4000;   // v1.0.1: حداکثر انتظار برای شبکه پیش از نشان دادن نسخهٔ کش‌شده
 const FILES = [
   './',

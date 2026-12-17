@@ -110,7 +110,7 @@
     font-size:13px; border-radius:999px; padding:6px 12px; box-shadow:0 3px 0 var(--lime-d); }
   .upd-pill.show { display:block; }
 
-  #view { flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:16px 14px 28px; }
+  #view { flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior-y:contain; padding:16px 14px 28px; }
   .page-h { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:2px 2px 12px; }
   .page-h h2 { margin:0; font-size:20px; color:var(--deep); }
   .sec-t { font-size:14px; font-weight:700; color:var(--muted); margin:18px 4px 8px; }
@@ -189,7 +189,7 @@
   .search svg { position:absolute; right:14px; top:50%; transform:translateY(-50%); width:20px; height:20px; color:var(--muted); }
 
   .empty { text-align:center; padding:28px 16px; color:var(--muted); }
-  .empty svg { width:64px; height:64px; color:var(--mint); margin-bottom:6px; }
+  .empty > svg { width:64px; height:64px; color:var(--mint); margin-bottom:6px; }
   .empty .btn { margin-top:12px; }
 
   /* ── پنجره‌های پایین‌رو (sheet) ── */
@@ -254,7 +254,7 @@
   .note.info { background:#E3F6FB; color:#0B5468; }
   .note.err { background:var(--coral-bg); color:var(--coral-d); }
 
-  .toast { position:fixed; left:50%; bottom:calc(var(--sab) + 92px); transform:translate(-50%, 20px); opacity:0; z-index:300;
+  .toast { position:fixed; left:50%; bottom:calc(var(--sab) + 116px); transform:translate(-50%, 20px); opacity:0; z-index:300;
     background:var(--deep); color:#fff; border-radius:14px; padding:11px 16px; font-size:14px; font-weight:600;
     display:flex; gap:12px; align-items:center; justify-content:space-between; min-width:min(300px, 92vw); max-width:92vw;
     transition:opacity .2s, transform .2s; pointer-events:none; }
@@ -262,8 +262,24 @@
   .toast.show { opacity:1; transform:translate(-50%, 0); pointer-events:auto; }
   .toast button { border:none; background:var(--mint); color:var(--deep); font-weight:700; border-radius:10px; padding:5px 10px; }
 
-  .footer { text-align:center; font-size:12px; color:var(--muted); margin:26px 0 6px; }
-  .footer b { color:var(--deep); font-weight:800; }
+  /* v1.1.0: نام سازنده در نوار ثابت بالای منوی پایین */
+  .credit { flex-shrink:0; text-align:center; font-size:12px; line-height:1.5; color:var(--muted); background:#fff;
+    border-top:1px solid var(--line); padding:6px 8px 0; }
+  .credit b { color:var(--deep); font-weight:800; }
+  /* v1.1.0: پایین کشیدن برای همگام‌سازی */
+  .ptr-wrap { position:relative; height:0; z-index:5; }
+  #ptr { position:absolute; left:50%; top:-46px; width:40px; height:40px; margin-left:-20px; border-radius:50%;
+    background:#fff; color:var(--sky); box-shadow:0 3px 10px rgba(0,78,100,.22); display:flex; align-items:center;
+    justify-content:center; opacity:0; transition:transform .25s ease, opacity .25s ease; pointer-events:none; }
+  #ptr svg { width:22px; height:22px; }
+  #ptr.ready { color:var(--teal); }
+  #ptr.spin svg { animation:ptrSpin .8s linear infinite; }
+  @keyframes ptrSpin { to { transform:rotate(360deg); } }
+  .sug { background:#E3F6FB; color:#0B4253; border-radius:14px; padding:12px; margin-top:8px; font-size:14px; }
+  .sug .src { font-size:12px; color:var(--muted); margin-top:6px; }
+  .sug details { margin-top:6px; font-size:12px; }
+  .sug details p { direction:ltr; text-align:left; margin:6px 0 0; white-space:pre-wrap; max-height:180px; overflow:auto; }
+  .sug .warn { font-size:12px; color:#7A4F0E; background:var(--amber-bg); border-radius:10px; padding:6px 9px; margin-top:8px; }
   .about-sin { text-align:center; margin:6px 0 10px; }
   .about-sin svg { width:110px; fill:var(--deep); }
 </style>
@@ -292,7 +308,9 @@
     <button class="upd-pill" id="updPill" type="button">نسخهٔ جدید</button>
     <button class="sync-dot" id="syncDot" type="button" aria-label="وضعیت همگام‌سازی"><i></i></button>
   </header>
+  <div class="ptr-wrap"><div id="ptr" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg></div></div>
   <main id="view"></main>
+  <div class="credit">طراحی و توسعه توسط <b>سید صادق ماجدی</b></div>
   <nav class="nav" id="nav">
     <button data-tab="today" class="on" type="button"><span class="nb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><b id="badgeToday"></b></span>امروز</button>
     <button data-tab="meds" type="button"><span class="nb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="8" width="19" height="8" rx="4" transform="rotate(-35 12 12)"/><path d="M9.3 8.1l5.4 7.8"/></svg><b id="badgeMeds"></b></span>داروها</button>
@@ -306,7 +324,7 @@
 <script>
 'use strict';
 /* ═══════════════ نسخه — با sw.js (CACHE) و version.json همگام نگه دار ═══════════════ */
-var CURRENT_VERSION = '1.0.1';
+var CURRENT_VERSION = '1.1.0';
 
 /* ═══════════════ ثابت‌ها ═══════════════ */
 var LS_DB = 'mediceen_db';     // {recs:{kind:{id:{data,updated_at,deleted}}}, outbox:{'kind|id':1}, seq}
@@ -749,7 +767,6 @@ function render() {
   else if (TAB === 'meds') v.innerHTML = viewMeds();
   else if (TAB === 'scheds') v.innerHTML = viewScheds();
   else v.innerHTML = viewSettings();
-  v.innerHTML += '<div class="footer">طراحی و توسعه توسط <b>سید صادق ماجدی</b></div>';
   wireHaptics(v);
   bindView();
   v.scrollTop = y;
@@ -984,12 +1001,14 @@ function viewSettings() {
     '<div class="row"><button class="btn sm" id="bkDownload" type="button">دانلود</button><button class="btn ghost sm" id="bkShare" type="button">اشتراک</button><button class="btn ghost sm" id="bkRestore" type="button">بازیابی</button></div></div>';
 
   /* درباره */
+  /* v1.1.0: متن مصوب صادق (۱۷ دسامبر ۲۰۲۶) */
   h += '<div class="sec-t">درباره اپلیکیشن</div><div class="card">' +
+    '<p style="margin:2px 2px 10px;font-size:14px">mediceen ابزاری برای نظم دادن به داروهای خانه است: ثبت داروها و نام‌های تجاری‌شان، موجودی هر بسته، تاریخ انقضا، یادآوری نوبت مصرف و کسر خودکار از موجودی، به‌صورت مشترک بین اعضای خانواده.</p>' +
+    '<div class="note" style="font-size:14px"><b>⚠️ این اپ پزشکی یا دارویی نیست و هیچ توصیه‌ای برای مصرف دارو نمی‌کند.</b> فقط برای کنترل و مدیریت داروهای موجود در منزل است. تشخیص بیماری، انتخاب دارو، مقدار و زمان مصرف فقط با پزشک یا داروساز است. «کاربرد» و «علت تجویز» همان چیزی است که خودتان ثبت می‌کنید. «پیشنهاد کاربرد» فقط خلاصه‌ای از یک منبع عمومی خارجی است، ممکن است ناقص یا نادرست باشد و جای دستور پزشک را نمی‌گیرد. اپ تداخل دارویی را هم بررسی نمی‌کند.</div>' +
+    '<p class="small muted" style="margin:6px 2px 12px">نماد <span class="kufi">سین</span> — «سین» در زبان پهلوی به معنای پرندهٔ شکاری بزرگ است.</p>' +
     '<div class="kv"><span>نسخه</span><b>' + fa(CURRENT_VERSION) + '</b></div>' +
     '<div class="small" style="margin:10px 0" id="updInfo"></div>' +
-    '<button class="btn ghost sm block" id="checkUpd" type="button">بررسی به‌روزرسانی</button>' +
-    '<p class="small muted" style="margin:14px 2px 6px">mediceen برای ثبت موجودی، تاریخ انقضا و یادآوری مصرف داروهای منزل است. این اپ توصیهٔ پزشکی نمی‌دهد و تداخل دارویی را بررسی نمی‌کند؛ «کاربرد» و «علت تجویز» همان متنی است که خودتان وارد می‌کنید.</p>' +
-    '<p class="small muted" style="margin:6px 2px 0">نماد <span class="kufi">سین</span> — «سین» در زبان پهلوی به معنای پرندهٔ شکاری بزرگ است.</p></div>';
+    '<button class="btn ghost sm block" id="checkUpd" type="button">بررسی به‌روزرسانی</button></div>';
   return h;
 }
 
@@ -1260,7 +1279,9 @@ function openMedForm(id) {
   b += '<div class="fld"><label>دسته</label><div class="seg c3" id="mCat">';
   CATS.forEach(function (c2) { b += '<button type="button" data-c="' + c2.k + '" class="' + (c2.k === cat ? 'on' : '') + '">' + c2.n + '</button>'; });
   b += '</div></div>';
-  b += '<div class="fld"><label for="mUse">کاربرد / به چه دردی می‌خورد</label><textarea class="inp" id="mUse" placeholder="مثلاً مسکن و تب‌بر">' + esc(m.use || '') + '</textarea></div>';
+  b += '<div class="fld"><div class="row" style="justify-content:space-between;margin-bottom:6px"><label for="mUse" style="margin:0 2px">کاربرد / به چه دردی می‌خورد</label>' +
+    '<button class="btn ghost xs" id="mSuggest" type="button" style="flex:0 0 auto">پیشنهاد از منبع</button></div>' +
+    '<textarea class="inp" id="mUse" placeholder="مثلاً مسکن و تب‌بر">' + esc(m.use || '') + '</textarea><div id="useSug"></div></div>';
   b += '<div class="two"><div class="fld"><label for="mDoc">پزشک تجویزکننده</label><input class="inp" id="mDoc" value="' + esc(m.doctor || '') + '"></div>' +
     '<div class="fld"><label for="mReason">علت تجویز</label><input class="inp" id="mReason" value="' + esc(m.reason || '') + '"></div></div>';
   b += '<div class="fld"><label>تاریخ تجویز (اختیاری)</label>' + datePicker({id: 'mRx'}) + '</div>';
@@ -1286,6 +1307,10 @@ function openMedForm(id) {
     ov.querySelector('#mAliasAdd').addEventListener('click', addAlias);
     ov.querySelector('#mAlias').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); addAlias(); } });
     tags();
+    ov.querySelector('#mSuggest').addEventListener('click', function () {
+      var names = [ov.querySelector('#mName').value, ov.querySelector('#mAlias').value].concat(aliases);
+      suggestUse(ov, names);
+    });
     ov.querySelectorAll('#mForm button').forEach(function (x) {
       x.addEventListener('click', function () {
         form = x.dataset.f;
@@ -1331,6 +1356,46 @@ function openMedForm(id) {
       }
       changed(); closeSheet(); toast(isNew ? 'دارو ثبت شد' : 'ذخیره شد');
     });
+  });
+}
+
+/* ═══════════════ v1.1.0: پیشنهاد «کاربرد» از برچسب رسمی FDA (از طریق Worker) ═══════════════ */
+/* فقط پیشنهاد است و تا کاربر «استفاده» را نزند در فرم نمی‌نشیند؛ هشدار «توصیهٔ پزشکی نیست» همیشه کنارش است */
+function suggestUse(ov, rawNames) {
+  var box = ov.querySelector('#useSug'), seen = {}, names = [];
+  rawNames.forEach(function (n) {
+    n = String(n || '').trim();
+    if (/[a-z]{3,}/i.test(n)) { var k = n.toLowerCase(); if (!seen[k]) { seen[k] = 1; names.push(n); } }
+  });
+  if (!names.length) { toast('برای جستجو یک نام لاتین لازم است؛ مثلاً Acetaminophen را در «نام‌های دیگر» اضافه کنید'); return; }
+  if (!CFG.url || !CFG.code) { toast('پیشنهاد کاربرد از Worker گرفته می‌شود؛ اول همگام‌سازی را در تنظیمات وصل کنید'); return; }
+  box.innerHTML = '<div class="sug">در حال جستجو در برچسب‌های رسمی FDA…</div>';
+  api('/indication', {names: names.slice(0, 4)}, 45000).then(function (j) {
+    if (!j.found) {
+      box.innerHTML = '<div class="sug">برای «' + esc(names.join('، ')) + '» برچسبی در openFDA پیدا نشد. ممکن است این دارو در آمریکا با نام دیگری ثبت شده یا محصول خاص ایران باشد؛ نام ژنریک لاتین را امتحان کنید.</div>';
+      return;
+    }
+    var h = '<div class="sug">';
+    h += j.fa ? '<div><b>پیشنهاد:</b> ' + esc(j.fa) + '</div>' : '<div>' + esc(j.note || 'خلاصهٔ فارسی در دسترس نیست؛ متن اصلی پایین آمده است.') + '</div>';
+    h += '<div class="src">منبع: برچسب رسمی FDA آمریکا (openFDA)' + (j.fa ? ' · خلاصهٔ فارسی با هوش مصنوعی' : '') +
+      '<div class="ltr" style="text-align:left">' + esc((j.product ? j.product + ' · ' : '') + 'search: ' + j.query) + '</div></div>';
+    h += '<details><summary>متن اصلی انگلیسی</summary><p>' + esc(j.en) + '</p>' +
+      (j.link ? '<a href="' + esc(j.link) + '" target="_blank" rel="noopener" style="display:inline-block;margin-top:6px">مشاهدهٔ برچسب کامل (DailyMed)</a>' : '') + '</details>';
+    h += '<div class="warn">این متن توصیهٔ پزشکی نیست و ممکن است ناقص یا نادرست باشد؛ دربارهٔ مصرف دارو با پزشک یا داروساز مشورت کنید.</div>';
+    h += '<div class="row" style="margin-top:10px">' + (j.fa ? '<button class="btn teal sm" data-sug-use type="button">استفاده</button>' : '') +
+      '<button class="btn ghost sm" data-sug-close type="button">بستن</button></div></div>';
+    box.innerHTML = h;
+    var u = box.querySelector('[data-sug-use]');
+    if (u) u.addEventListener('click', function () {
+      var ta = ov.querySelector('#mUse');
+      ta.value = ta.value.trim() ? ta.value.trim() + '\n' + j.fa : j.fa;
+      box.innerHTML = ''; toast('در «کاربرد» گذاشته شد؛ قابل ویرایش است');
+    });
+    box.querySelector('[data-sug-close]').addEventListener('click', function () { box.innerHTML = ''; });
+  }).catch(function (e) {
+    var msg = e.message === 'Failed to fetch' ? 'اتصال به Worker برقرار نشد'
+      : e.message === 'HTTP 404' ? 'Worker هنوز نسخهٔ قدیمی است؛ کد تازهٔ worker.js را در Cloudflare کپی و Deploy کنید' : e.message;
+    box.innerHTML = '<div class="sug">جستجو ناموفق بود: ' + esc(msg) + '</div>';
   });
 }
 
@@ -1509,9 +1574,9 @@ function openPersonForm(id) {
 var syncing = false, syncAgain = false, syncTimer = null;
 function apiUrl(path) { return String(CFG.url || '').trim().replace(/\/+$/, '') + path; }
 var API_TIMEOUT_MS = 20000;   /* v1.0.1: با اینترنت مختل، همگام‌سازی گیر نکند؛ تغییرها در صف می‌مانند و دفعهٔ بعد فرستاده می‌شوند */
-function api(path, body) {
+function api(path, body, timeoutMs) {
   var ctl = ('AbortController' in window) ? new AbortController() : null;
-  var tmr = ctl ? setTimeout(function () { ctl.abort(); }, API_TIMEOUT_MS) : null;
+  var tmr = ctl ? setTimeout(function () { ctl.abort(); }, timeoutMs || API_TIMEOUT_MS) : null;
   return fetch(apiUrl(path), {
     signal: ctl ? ctl.signal : undefined,
     method: body ? 'POST' : 'GET', cache: 'no-store',
@@ -1568,6 +1633,64 @@ $('syncDot').addEventListener('click', function () {
   if (!CFG.url) { setTab('settings'); return; }
   syncNow().then(function () { toast(syncState.s === 'ok' ? 'همگام شد ✓' : 'همگام‌سازی ناموفق: ' + syncState.msg); });
 });
+
+/* ═══════════════ v1.1.0: پایین کشیدن صفحه برای همگام‌سازی ═══════════════ */
+(function () {
+  var v = $('view'), ptr = $('ptr'), TRIGGER = 70, MAX = 110;
+  var y0 = null, x0 = 0, pull = 0, active = false, busy = false;
+  function show(d, ready) {
+    ptr.style.transition = 'none';
+    ptr.style.opacity = String(Math.min(1, d / TRIGGER));
+    ptr.style.transform = 'translateY(' + (d * 0.75) + 'px) rotate(' + (d * 3) + 'deg)';
+    ptr.classList.toggle('ready', ready);
+  }
+  function reset() {
+    ptr.style.transition = ''; ptr.style.opacity = '0'; ptr.style.transform = '';
+    ptr.classList.remove('ready', 'spin');
+  }
+  v.addEventListener('touchstart', function (e) {
+    if (busy || v.scrollTop > 0 || e.touches.length !== 1) { y0 = null; return; }
+    y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; pull = 0; active = false;
+  }, {passive: true});
+  v.addEventListener('touchmove', function (e) {
+    if (y0 == null) return;
+    var dy = e.touches[0].clientY - y0, dx = Math.abs(e.touches[0].clientX - x0);
+    if (!active) {
+      if (dy > 8 && dy > dx * 1.5 && v.scrollTop <= 0) active = true;
+      else if (dy < 0 || dx > 12) { y0 = null; return; }
+      else return;
+    }
+    if (e.cancelable) e.preventDefault();   /* جلوی کشش بومی iOS را می‌گیرد */
+    pull = Math.min(MAX, Math.max(0, dy - 8) * 0.6);
+    show(pull, pull >= TRIGGER);
+  }, {passive: false});
+  function end() {
+    if (y0 == null) return;
+    y0 = null;
+    if (!active) return;
+    active = false;
+    if (pull < TRIGGER) { reset(); return; }
+    haptic();
+    if (!CFG.url || !CFG.code) { reset(); toast('همگام‌سازی وصل نیست؛ از تنظیمات وصلش کنید'); return; }
+    busy = true;
+    ptr.style.transition = ''; ptr.style.transform = 'translateY(56px)'; ptr.style.opacity = '1';
+    ptr.classList.remove('ready'); ptr.classList.add('spin');
+    var t0 = Date.now();
+    var waitIdle = function () {   /* اگر همگام‌سازی خودکار در جریان است، تا پایانش صبر کن */
+      return new Promise(function (res) {
+        var n = 0, iv = setInterval(function () { if (!syncing || ++n > 150) { clearInterval(iv); res(); } }, 200);
+      });
+    };
+    (syncing ? waitIdle() : syncNow()).then(function () {
+      setTimeout(function () {   /* نشانگر دست‌کم نیم ثانیه دیده شود */
+        busy = false; reset();
+        toast(syncState.s === 'ok' ? 'همگام شد ✓' : 'همگام‌سازی ناموفق: ' + syncState.msg);
+      }, Math.max(0, 500 - (Date.now() - t0)));
+    });
+  }
+  v.addEventListener('touchend', end);
+  v.addEventListener('touchcancel', function () { y0 = null; active = false; reset(); });
+})();
 
 /* ═══════════════ اعلان (Web Push) ═══════════════ */
 function b64uToBytes(s) {
