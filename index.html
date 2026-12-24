@@ -324,7 +324,7 @@
 <script>
 'use strict';
 /* ═══════════════ نسخه — با sw.js (CACHE) و version.json همگام نگه دار ═══════════════ */
-var CURRENT_VERSION = '1.1.0';
+var CURRENT_VERSION = '1.1.1';
 
 /* ═══════════════ ثابت‌ها ═══════════════ */
 var LS_DB = 'mediceen_db';     // {recs:{kind:{id:{data,updated_at,deleted}}}, outbox:{'kind|id':1}, seq}
@@ -965,7 +965,7 @@ function viewSettings() {
   else if (!pushOk) h += '<div class="note">این مرورگر از اعلان پشتیبانی نمی‌کند.</div>';
   else {
     var perm = Notification.permission;
-    h += '<div class="small" style="margin-bottom:8px">وضعیت روی این دستگاه: <b>' + (CFG.pushOn && perm === 'granted' ? '✓ فعال' : perm === 'denied' ? 'اجازه داده نشده (از تنظیمات آیفون فعال کنید)' : 'غیرفعال') + '</b></div>';
+    h += '<div class="small" style="margin-bottom:8px">وضعیت روی این دستگاه: <b>' + (CFG.pushOn && pushLost && perm !== 'denied' ? 'قطع شده؛ «فعال‌سازی اعلان» را بزنید' : CFG.pushOn && perm === 'granted' ? '✓ فعال' : perm === 'denied' ? 'اجازه داده نشده (از تنظیمات آیفون فعال کنید)' : 'غیرفعال') + '</b></div>';
     var persons = all('person');
     if (persons.length) {
       var np = CFG.notifPersons || [];
@@ -974,7 +974,7 @@ function viewSettings() {
       persons.forEach(function (p) { h += '<button type="button" data-np="' + p.id + '" class="' + (np.indexOf(p.id) >= 0 ? 'on' : '') + '">' + esc(p.name) + '</button>'; });
       h += '</div>';
     }
-    h += '<div class="row"><button class="btn teal sm" id="pushOn" type="button">' + (CFG.pushOn ? 'ذخیره' : 'فعال‌سازی اعلان') + '</button>' +
+    h += '<div class="row"><button class="btn teal sm" id="pushOn" type="button">' + (CFG.pushOn && !pushLost ? 'ذخیره' : 'فعال‌سازی اعلان') + '</button>' +
       (CFG.pushOn ? '<button class="btn ghost sm" id="pushTest" type="button">اعلان آزمایشی</button>' : '') + '</div>';
     if (CFG.pushOn) h += '<div style="text-align:center;margin-top:10px"><button class="linkbtn" id="pushOff" type="button" style="color:var(--coral-d)">غیرفعال کردن اعلان روی این گوشی</button></div>';
   }
@@ -1698,6 +1698,15 @@ function b64uToBytes(s) {
   for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
 }
+/* v1.1.1: اگر اشتراک اعلان این گوشی از بین رفته باشد، «✓ فعال» نشان نده و خبر بده */
+var pushLost = false;
+function checkPush() {
+  if (!CFG.pushOn || !('serviceWorker' in navigator) || !('PushManager' in window)) return;
+  navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) {
+    var lost = !sub, isNew = lost && !pushLost; pushLost = lost;
+    if (isNew) toast('یادآوری دارو روی این گوشی قطع شده؛ از تنظیمات دوباره فعالش کنید');
+  }).catch(function () {});
+}
 function subscribePush() {
   return navigator.serviceWorker.ready.then(function (reg) {
     return reg.pushManager.getSubscription().then(function (sub) {
@@ -1761,7 +1770,7 @@ function bindSettings() {
     var p = Notification.permission === 'granted' ? Promise.resolve('granted') : Notification.requestPermission();
     Promise.resolve(p).then(function (perm) {
       if (perm !== 'granted') { toast('اجازهٔ اعلان داده نشد'); render(); return; }
-      return subscribePush().then(function () { CFG.pushOn = true; saveCfg(); render(); toast('اعلان فعال شد ✓'); });
+      return subscribePush().then(function () { CFG.pushOn = true; pushLost = false; saveCfg(); render(); toast('اعلان فعال شد ✓'); });
     }).catch(function (e) { toast('فعال‌سازی ناموفق: ' + (e && e.message || e)); });
   });
   if ($('pushTest')) $('pushTest').addEventListener('click', function () {
@@ -1822,8 +1831,9 @@ $('restoreFile').addEventListener('change', function () {
 });
 
 /* ═══════════════ به‌روزرسانی ═══════════════ */
-var newVersion = null;
+var newVersion = null, updReady = false, lastUpdCheck = 0; /* updReady: نسخهٔ تازه نصب شده و فقط بارگذاری مجدد می‌خواهد */
 function checkForUpdate(manual) {
+  lastUpdCheck = Date.now();
   fetch('version.json?t=' + Date.now(), {cache: 'no-store'}).then(function (r) { return r.json(); }).then(function (d) {
     if (d.version && d.version !== CURRENT_VERSION) {
       newVersion = d.version; $('updPill').classList.add('show');
@@ -1834,12 +1844,30 @@ function checkForUpdate(manual) {
   if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistration().then(function (r) { if (r) r.update(); }).catch(function () {});
 }
 /* توجه: Service Worker را unregister نکن — اشتراک اعلان (push) به همان ثبت وابسته است */
+/* نسخه‌ی تازه اول کامل دریافت و بعد جایگزین می‌شود؛ ثبت Service Worker و کش اپ‌های دیگر دست نمی‌خورد */
+function fetchNewVersion() {
+  var c = new AbortController(), t = setTimeout(function () { c.abort(); }, 10000);
+  return fetch('./index.html?u=' + Date.now(), { cache: 'no-store', signal: c.signal }).then(function (r) {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.blob();
+  }).then(function (b) {
+    clearTimeout(t);
+    if (!('caches' in window)) return;
+    return caches.keys().then(function (ks) {
+      return Promise.all(ks.filter(function (k) { return k.indexOf('mediceen-') === 0; }).map(function (k) {
+        return caches.open(k).then(function (x) {
+          return Promise.all(['./', './index.html'].map(function (u) {
+            return x.put(u, new Response(b, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }));
+          }));
+        });
+      }));
+    });
+  }).catch(function (e) { clearTimeout(t); throw e; });
+}
 function doUpdate() {
-  var clear = ('caches' in window) ? caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }) : Promise.resolve();
-  var upd = ('serviceWorker' in navigator) ? navigator.serviceWorker.getRegistration().then(function (r) { return r && r.update(); }) : Promise.resolve();
-  Promise.all([clear, upd]).catch(function () {}).then(function () {
-    location.href = location.pathname + '?_u=' + Date.now();
-  });
+  if (updReady) { location.reload(); return; }
+  toast('در حال دریافت نسخهٔ تازه…');
+  fetchNewVersion().then(function () { location.reload(); }).catch(function () { toast('دریافت نشد؛ نسخهٔ فعلی سر جایش است'); });
 }
 $('updPill').addEventListener('click', doUpdate);
 
@@ -1862,15 +1890,29 @@ checkForUpdate(false);
 setInterval(function () { if (document.visibilityState === 'visible') { invalidate(); softRender(); } }, 60000);
 setInterval(function () { if (document.visibilityState === 'visible') syncNow(); }, 45000);
 document.addEventListener('visibilitychange', function () {
-  if (document.visibilityState === 'visible') { invalidate(); softRender(); syncNow(); }
+  if (document.visibilityState === 'visible') { invalidate(); softRender(); syncNow(); if (Date.now() - lastUpdCheck > 600000) { checkForUpdate(false); checkPush(); } }
 });
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js', {updateViaCache: 'none'}).catch(function () {});
-  var swRefreshing = false;
+  /* v1.1.1: صفحه بی‌اجازه وسط کار بارگذاری نمی‌شود. controllerchange پیش از پاک شدن کش قبلی می‌آید،
+     پس تا پایان activate صبر کن؛ اگر کش همین نسخه هست، صفحه از قبل تازه است. */
+  var hadSW = !!navigator.serviceWorker.controller, swReloading = false;
   navigator.serviceWorker.addEventListener('controllerchange', function () {
-    if (swRefreshing) return; swRefreshing = true; window.location.reload();
+    if (!hadSW) { hadSW = true; return; }
+    var w = navigator.serviceWorker.controller;
+    if (!w || swReloading) return;
+    new Promise(function (ok) {
+      if (w.state === 'activated') return ok();
+      w.addEventListener('statechange', function () { if (w.state === 'activated') ok(); });
+    }).then(function () { return caches.has('mediceen-v' + CURRENT_VERSION); }).then(function (current) {
+      if (current || swReloading) return;
+      if ($('splash') && !$('splash').classList.contains('hide')) { swReloading = true; window.location.reload(); return; }
+      updReady = true;
+      $('updPill').textContent = 'نسخهٔ جدید آماده است'; $('updPill').classList.add('show');
+    });
   });
+  setTimeout(checkPush, 4000);
   navigator.serviceWorker.addEventListener('message', function (e) {
     if (e.data && e.data.type === 'occ' && e.data.occ) { closeAllSheets(); setTab('today'); openTake(e.data.occ); }
   });

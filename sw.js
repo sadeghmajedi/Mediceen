@@ -1,8 +1,6 @@
-const CACHE = 'mediceen-v1.1.0';
+const CACHE = 'mediceen-v1.1.1';
 const NET_TIMEOUT_MS = 4000;   // v1.0.1: حداکثر انتظار برای شبکه پیش از نشان دادن نسخهٔ کش‌شده
 const FILES = [
-  './',
-  './index.html',
   './manifest.json',
   './icon.svg',
   './icon-192.png',
@@ -12,15 +10,19 @@ const FILES = [
 
 self.addEventListener('install', e => {
   e.waitUntil(
-    // هر فایل جدا، تا نبودِ یک فایل کل نصب را خراب نکند
-    caches.open(CACHE).then(cache => Promise.all(FILES.map(f => cache.add(f).catch(() => null))))
+    // v1.1.1: صفحه اجباری است؛ اگر نرسد نصب ناموفق می‌شود و نسخه‌ی قبلی با کش سالمش می‌ماند.
+    // بقیه‌ی فایل‌ها اختیاری‌اند. cache:'reload' تا فایل کهنه از کش HTTP (۱۰ دقیقه در GitHub Pages) وارد نشود.
+    fetch(new Request('./index.html', { cache: 'reload' })).then(res => {
+      if (!res.ok) throw new Error('index.html ' + res.status);
+      return caches.open(CACHE).then(cache => Promise.all([cache.put('./', res.clone()), cache.put('./index.html', res)])
+        .then(() => Promise.all(FILES.map(f => cache.add(new Request(f, { cache: 'reload' })).catch(() => null)))));
+    }).then(() => self.skipWaiting())
   );
-  self.skipWaiting();
 });
 
 self.addEventListener('activate', e => {
   e.waitUntil(
-    caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('mediceen-') && k !== CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -30,6 +32,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   // فقط فایل‌های خود اپ؛ درخواست‌های Worker همگام‌سازی و version.json هرگز کش نمی‌شوند
   if (url.origin !== self.location.origin || url.pathname.endsWith('/version.json')) return;
+  if (url.search.startsWith('?u=')) return;   // دریافت نسخه‌ی تازه (fetchNewVersion): همیشه مستقیم از شبکه، نه از کش و نه در کش
 
   // Network-first برای HTML تا آپدیت فوراً دیده شود؛ آفلاین از کش
   // v1.0.1 — اینترنت مختل (درس PFM v1.38.2): اگر اینترنت وصل باشد ولی سایت جواب ندهد، قبلاً صفحه تا ابد سفید
