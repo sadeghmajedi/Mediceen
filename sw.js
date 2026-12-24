@@ -1,4 +1,4 @@
-const CACHE = 'mediceen-v1.1.1';
+const CACHE = 'mediceen-v1.1.2';
 const NET_TIMEOUT_MS = 4000;   // v1.0.1: حداکثر انتظار برای شبکه پیش از نشان دادن نسخهٔ کش‌شده
 const FILES = [
   './manifest.json',
@@ -45,7 +45,12 @@ self.addEventListener('fetch', e => {
     const fromCache = () => caches.match('./index.html').then(r => r || caches.match('./'));
     e.respondWith(new Promise(resolve => {
       let settled = false;
-      net.then(r => { if (!settled) { settled = true; resolve(r); } },
+      net.then(r => {
+                 if (settled) return;
+                 if (r.status < 400) { settled = true; resolve(r); return; }
+                 // v1.1.2: خطای سرور (مثل 503) هم مثل قطع شبکه است؛ اگر کش سالم هست همان باز شود
+                 fromCache().then(c => { if (!settled) { settled = true; resolve(c || r); } });
+               },
                () => fromCache().then(c => { if (!settled) { settled = true; resolve(c || Response.error()); } }));
       setTimeout(() => {
         if (settled) return;

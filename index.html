@@ -324,7 +324,7 @@
 <script>
 'use strict';
 /* ═══════════════ نسخه — با sw.js (CACHE) و version.json همگام نگه دار ═══════════════ */
-var CURRENT_VERSION = '1.1.1';
+var CURRENT_VERSION = '1.1.2';
 
 /* ═══════════════ ثابت‌ها ═══════════════ */
 var LS_DB = 'mediceen_db';     // {recs:{kind:{id:{data,updated_at,deleted}}}, outbox:{'kind|id':1}, seq}
@@ -1834,24 +1834,45 @@ $('restoreFile').addEventListener('change', function () {
 var newVersion = null, updReady = false, lastUpdCheck = 0; /* updReady: نسخهٔ تازه نصب شده و فقط بارگذاری مجدد می‌خواهد */
 function checkForUpdate(manual) {
   lastUpdCheck = Date.now();
-  fetch('version.json?t=' + Date.now(), {cache: 'no-store'}).then(function (r) { return r.json(); }).then(function (d) {
-    if (d.version && d.version !== CURRENT_VERSION) {
+  var ac = new AbortController(), timer = setTimeout(function () { ac.abort(); }, 10000);
+  fetchServerVersion(ac.signal).then(function (d) {
+    clearTimeout(timer);
+    if (cmpVer(d.version, CURRENT_VERSION) > 0) {
       newVersion = d.version; $('updPill').classList.add('show');
       if (manual) toast('نسخهٔ ' + fa(d.version) + ' موجود است', 'نصب', doUpdate);
     } else if (manual) toast('✓ نسخهٔ شما به‌روز است');
     if ($('updInfo')) $('updInfo').textContent = newVersion ? 'نسخهٔ جدید موجود است: ' + fa(newVersion) : '';
-  }).catch(function () { if (manual) toast('بررسی به‌روزرسانی ناموفق بود'); });
+  }).catch(function () { clearTimeout(timer); if (manual) toast('بررسی به‌روزرسانی ناموفق بود'); });
   if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistration().then(function (r) { if (r) r.update(); }).catch(function () {});
 }
 /* توجه: Service Worker را unregister نکن — اشتراک اعلان (push) به همان ثبت وابسته است */
+function cmpVer(a, b) {
+  var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
+  for (var i = 0; i < Math.max(x.length, y.length); i++) { var d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0 ? 1 : -1; }
+  return 0;
+}
+/* v1.1.2: شماره‌ی نسخه‌ی منتشرشده؛ پاسخ خطا یا ناقص = خطا */
+function fetchServerVersion(signal) {
+  return fetch('version.json?t=' + Date.now(), { cache: 'no-store', signal: signal }).then(function (r) {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }).then(function (d) { if (!d || !d.version) throw new Error('no version'); return d; });
+}
+/* HTML دریافتی فقط اگر نسخه‌ی داخلش همان نسخه‌ی اعلام‌شده باشد پذیرفته می‌شود */
+function htmlVersion(t) { var m = /(?:CURRENT|APP)_VERSION = ['"]([\d.]+)['"]/.exec(t); return m ? m[1] : ''; }
 /* نسخه‌ی تازه اول کامل دریافت و بعد جایگزین می‌شود؛ ثبت Service Worker و کش اپ‌های دیگر دست نمی‌خورد */
 function fetchNewVersion() {
   var c = new AbortController(), t = setTimeout(function () { c.abort(); }, 10000);
-  return fetch('./index.html?u=' + Date.now(), { cache: 'no-store', signal: c.signal }).then(function (r) {
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    return r.blob();
-  }).then(function (b) {
+  return Promise.all([
+    fetchServerVersion(c.signal),
+    fetch('./index.html?u=' + Date.now(), { cache: 'no-store', signal: c.signal }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.text();
+    })
+  ]).then(function (res) {
+    var b = res[1];
     clearTimeout(t);
+    if (htmlVersion(b) !== res[0].version) throw new Error('version mismatch');
     if (!('caches' in window)) return;
     return caches.keys().then(function (ks) {
       return Promise.all(ks.filter(function (k) { return k.indexOf('mediceen-') === 0; }).map(function (k) {
